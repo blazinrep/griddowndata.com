@@ -9,6 +9,34 @@ licenses were verified via the Wikimedia Commons API on Dec 6, 2026. Every licen
 below permits commercial reuse on a commercial website. There are no unverified
 photos in this set — no gaps.**
 
+## December 2026 photo standardization (v2)
+
+All 8 photographs were standardized to a consistent educational product-photography
+style (Dec 6, 2026): clean white backgrounds (using the hammer photo as the visual
+benchmark), consistent visual scale, diagonal positioning where it helps a long tool
+fill its card, and clearly recognizable handles and working ends. Backgrounds were
+removed locally (rembg / OpenCV) — the photos are adaptations of the originals, not
+new photographs. Adaptation is permitted under every license in this set (public
+domain, CC0, CC BY 4.0, CC BY-SA 3.0); attribution for the 4 attribution-required
+photos is given below and on the lesson page. Realistic tool proportions and
+appearance were preserved; nothing was redrawn or AI-generated.
+
+The socket wrench photograph was replaced (see item 8): the previous photo had a
+strong cast shadow and only 480 × 360 px resolution. The replacement is a clean
+ratchet on a white background, cropped from a larger set photograph.
+
+**Screwdriver tip close-ups (v2.1, Dec 6, 2026):** the tip close-ups in the
+workshop tool dialogs were replaced with sharp macro photographs. Each shows the
+screwdriver tip beside its matching screw head, on a clean white background, so
+children can tell the Phillips cross tip from the flathead flat blade at a glance.
+Both are real macro photographs by the same photographer, Bronzaclose, released
+under CC0 (public-domain dedication) — no attribution required. Sources:
+Phillips tip + screw: https://commons.wikimedia.org/wiki/File:PHILLIPS_screwdriver_and_screw.JPG ;
+flathead tip + screw: https://commons.wikimedia.org/wiki/File:%D0%92%D0%B8%D0%BD%D1%82_%D0%B8_%D0%BE%D1%82%D0%B2%D1%91%D1%80%D1%82%D0%BA%D0%B0_%D1%81_%D0%BF%D1%80%D1%8F%D0%BC%D1%8B%D0%BC_%D1%88%D0%BB%D0%B8%D1%86%D0%B5%D0%BC.JPG .
+Backgrounds removed locally (rembg / OpenCV); the tools themselves are unaltered.
+These tip close-ups are separate photographs from the two full-tool screwdriver
+photos (items 2 and 3) — they do not replace them.
+
 Attribution: 4 of the 8 photos require attribution (both screwdrivers, pliers,
 socket wrench). Attribution should be credited on the lesson page (e.g. a photo
 credits line) as noted per tool below.
@@ -25,7 +53,8 @@ credits line) as noted per tool below.
 - **Attribution required:** No
 - **Local file:** `hammer.jpg` (1,400 × 633 px, 58,918 bytes)
 - **Notes:** Standard household claw hammer with orange grip, white background.
-  Original was 4,240 × 1,920 px; resized to under 800 KB.
+  Original was 4,240 × 1,920 px; resized to under 800 KB. Background already
+  white; standardized to the 800 × 800 card format (v2).
 
 ## 2. Phillips screwdriver
 
@@ -37,9 +66,11 @@ credits line) as noted per tool below.
 - **Attribution required:** Yes — credit "R. Henrik Nilsson, CC BY 4.0"
 - **Local file:** `screwdriver-phillips.jpg` (3,696 × 705 px, 685,069 bytes)
 - **Notes:** 1980s Phillips screwdriver by German company Wittekind, green handle.
-  Very wide/panoramic framing (tool lies horizontally); may need cropping for
-  square lesson cards. **Quality note:** photographed outdoors on a rock/forest
-  background, not a plain studio background.
+  **v2:** outdoor rock/forest background removed; thin silver shaft preserved via
+  targeted recovery; rotated diagonally and standardized to the 800 × 800 card
+  format. The workshop tool dialog shows a separate macro photograph of a
+  Phillips tip beside its matching screw head (Bronzaclose, CC0 — see the
+  tip close-ups note above), not a crop of this photo.
 
 ## 3. Flathead screwdriver
 
@@ -51,9 +82,11 @@ credits line) as noted per tool below.
 - **Attribution required:** Yes — credit "R. Henrik Nilsson, CC BY 4.0"
 - **Local file:** `screwdriver-flathead.jpg` (3,886 × 826 px, 627,566 bytes)
 - **Notes:** 1970s chrome vanadium steel flathead screwdriver by Geilo Verktoy
-  (Norway), red handle. Very wide/panoramic framing; may need cropping for
-  square lesson cards. **Quality note:** photographed outdoors in snow/on a rock,
-  not a plain studio background.
+  (Norway), red handle. **v2:** outdoor snow/rock background removed; rotated
+  diagonally and standardized to the 800 × 800 card format. The workshop tool
+  dialog shows a separate macro photograph of a flathead tip beside its matching
+  slotted screw head (Bronzaclose, CC0 — see the tip close-ups note above), not
+  a crop of this photo.
 
 ## 4. Tape measure
 
@@ -65,7 +98,8 @@ credits line) as noted per tool below.
 - **Attribution required:** No
 - **Local file:** `tape-measure.jpg` (1,400 × 1,050 px, 171,328 bytes)
 - **Notes:** Tape measure pulled out to the 9 cm mark, lying diagonally. Original
-  was 4,000 × 3,000 px; resized to under 800 KB.
+  was 4,000 × 3,000 px; resized to under 800 KB. **v2:** background standardized
+  to white; 800 × 800 card format.
 
 ## 5. Adjustable wrench (crescent wrench)
 
@@ -77,7 +111,8 @@ credits line) as noted per tool below.
 - **Attribution required:** No
 - **Local file:** `wrench-adjustable.jpg` (1,400 × 927 px, 88,992 bytes)
 - **Notes:** Adjustable wrench on a white background. Original was
-  4,928 × 3,264 px; resized to under 800 KB.
+  4,928 × 3,264 px; resized to under 800 KB. **v2:** background standardized
+  to white; slight diagonal; 800 × 800 card format.
 
 ## 6. Slip-joint pliers
 
@@ -90,7 +125,8 @@ credits line) as noted per tool below.
   (Share-Alike applies to adaptations of the photo.)
 - **Local file:** `pliers.jpg` (600 × 1,400 px, 320,158 bytes)
 - **Notes:** Western Forge Craftsman Professional slip-joint pliers. Vertical
-  orientation (1,400 × 3,264 px original); resized to under 800 KB.
+  orientation (1,400 × 3,264 px original); resized to under 800 KB. **v2:**
+  background standardized to white; slight diagonal; 800 × 800 card format.
 
 ## 7. Spirit level (torpedo level)
 
@@ -102,29 +138,28 @@ credits line) as noted per tool below.
 - **Attribution required:** No
 - **Local file:** `level.jpg` (2,950 × 1,050 px, 403,131 bytes)
 - **Notes:** Red torpedo spirit level with three vials (horizontal, vertical,
-  45°), white background.
+  45°), white background. **v2:** background standardized to white; slight
+  diagonal; 800 × 800 card format.
 
-## 8. Socket wrench / ratchet (with socket attached)
+## 8. Socket wrench / ratchet
 
-- **Tool:** Socket wrench / ratchet (with a socket attached)
-- **Source page:** https://commons.wikimedia.org/wiki/File:Ratcheting-Socket_Chrome-Vanadium_72664-480x360_(4904993030).jpg
-- **Direct image URL:** https://upload.wikimedia.org/wikipedia/commons/5/5e/Ratcheting-Socket_Chrome-Vanadium_72664-480x360_%284904993030%29.jpg
-- **License:** CC BY 2.0
-- **Author:** Emilian Robert Vicol (Flickr user 28958738@N06)
-- **Attribution required:** Yes — credit "Emilian Robert Vicol, CC BY 2.0"
-- **Local file:** `socket-wrench.jpg` (480 × 360 px, 49,251 bytes)
-- **Notes:** Chrome-vanadium reversible ratcheting socket wrench with a socket
-  attached, white background. Full tool visible (head, handle, socket) in a
-  diagonal composition. **Resolution note:** 480 × 360 px is the highest
-  resolution available for this file on Commons — it is the only
-  verifiably licensed ratchet-with-socket photo found. It will look soft if
-  displayed larger than ~480 px wide; suitable for lesson-card size.
-  Candidates rejected: Blackhawk ratchet and Gedore "Knarre" ratchet photos
-  (no socket attached); "Socket wrench and sockets" (ratchet shown with
-  sockets lying beside it, none attached); the 1863 "First socket wrench"
-  engraving (not a photograph); an Easco spinner handle with socket (not a
-  ratchet). Unsplash/Pexels searches returned only workshop action shots with
-  people/hands, not clean single-tool product photos.
+- **Tool:** Socket wrench / ratchet (ratchet handle; no socket attached)
+- **Source page:** https://commons.wikimedia.org/wiki/File:Socket_wrench_and_sockets.JPG
+- **Direct image URL:** https://upload.wikimedia.org/wikipedia/commons/0/00/Socket_wrench_and_sockets.JPG
+- **License:** CC BY-SA 3.0
+- **Author:** Kae (Wikimedia Commons user Kae)
+- **Attribution required:** Yes — credit "Kae, CC BY-SA 3.0"
+  (Share-Alike applies to adaptations of the photo.)
+- **Local file:** `socket-wrench.jpg` (cropped from 4,466 × 1,979 px original)
+- **Notes:** Ratchet handle cropped from a set photograph (ratchet + sockets on a
+  white background). **v2 (Dec 6, 2026):** this photo REPLACES the previous
+  socket-wrench photo (Emilian Robert Vicol, CC BY 2.0, "Ratcheting-Socket
+  Chrome-Vanadium 72664", 480 × 360 px). The Vicol photo was retired because it
+  carried a strong cast shadow that could not be cleanly removed and was only
+  480 × 360 px. The Kae ratchet is high resolution (4,466 px wide source),
+  shadow-free, and on a clean white background; rotated diagonally and
+  standardized to the 800 × 800 card format. The Vicol photo is no longer used
+  anywhere in the lesson.
 
 ---
 
@@ -133,7 +168,7 @@ credits line) as noted per tool below.
 - **Source:** All 8 photos from Wikimedia Commons. Licenses verified via the
   Commons API (`extmetadata` LicenseShortName + Artist) on Dec 6, 2026.
 - **Commercial reuse:** Permitted for all 8 (Public domain ×2, CC0 ×2,
-  CC BY 4.0 ×2, CC BY-SA 3.0 ×1, CC BY 2.0 ×1).
+  CC BY 4.0 ×2, CC BY-SA 3.0 ×2).
 - **Attribution required:** 4 photos — Phillips screwdriver, flathead
   screwdriver, slip-joint pliers, socket wrench. No attribution required for
   the hammer, tape measure, adjustable wrench, or spirit level.
@@ -141,6 +176,9 @@ credits line) as noted per tool below.
   with PIL (dimensions and file sizes listed per tool above).
 - **No retailer/manufacturer photos used.** No Amazon, Home Depot, or
   manufacturer product photos were used.
-- **Gaps:** None for licensing. Two quality notes only (see items 2, 3, and 8
-  above): the two screwdriver photos have outdoor backgrounds, and the socket
-  wrench photo is 480 × 360 px.
+- **Adaptations (v2, Dec 6, 2026):** Backgrounds removed and photos standardized
+  to a consistent white-background product style. Permitted under every license
+  in this set. Attribution for the 4 attribution-required photos is given on the
+  lesson page and in the workshop's "For Grown-Ups" section.
+- **Gaps:** None for licensing. The two screwdriver outdoor backgrounds and the
+  socket-wrench shadow/resolution notes from the original set are resolved in v2.
