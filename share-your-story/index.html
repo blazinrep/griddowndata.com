@@ -295,7 +295,11 @@
         });
         errBox.textContent = 'Please fix the highlighted fields and try again.';
       } else {
-        errBox.textContent = 'Sorry — your submission could not be sent. Please try again in a moment.';
+        // The form is never reset on failure, so everything entered is
+        // still here — say so, and surface the server's own message (it
+        // names the fallback when the send failed) instead of a generic one.
+        var serverMsg = (data && data.error) ? data.error : 'Sorry — your submission could not be sent. Please try again in a moment.';
+        errBox.textContent = serverMsg + ' Your entry is still in the form below — you can try again or copy it first.';
       }
       errBox.classList.add('err');
       errBox.focus();
