@@ -1,22 +1,28 @@
 // POST /api/submit-field-report — GridDownData Field Reports submissions.
 //
 // Receives a reader's firsthand preparedness story or tip from the form on
-// /share-your-story/ and emails it to the site admin via SendGrid, using the
-// same pattern as functions/api/webhook.js (same endpoint, same auth header,
-// same from-address fallback, admin address from env.ALERT_EMAIL).
+// /share-your-story/ and emails it to the site admin via Resend, using the
+// shared client in functions/api/_shared/resend.js (same from-address
+// fallback, admin address from env.ALERT_EMAIL).
 //
-// The submission is processed through our email provider (SendGrid) and
+// The submission is processed through our email provider (Resend) and
 // retained in our private inbox. The website and this function store
 // nothing in a database (no R2, no KV, no database), and nothing is
 // published automatically — a human reads the email and decides what, if
 // anything, goes on the site. Contributor content is never rendered back
 // to any visitor.
 //
+// If the email send fails, the function retries once, then fails closed
+// with a message that names the fallback (email contact@griddowndata.com
+// directly) — a failed submission is never silently discarded.
+//
 // The form normally submits JSON via fetch. If JavaScript is unavailable,
 // the form posts as application/x-www-form-urlencoded to this same
 // endpoint (the form declares method="post" — there is no GET submission
 // path), which parses it, validates it the same way, and answers with a
 // plain confirmation page instead of JSON.
+
+import { sendResendEmail } from './_shared/resend.js';
 
 const MAX_BODY_BYTES = 32768;
 
@@ -292,35 +298,41 @@ export async function onRequestPost(context) {
 
   // Email is the only delivery channel. If it is not configured, fail
   // closed with a generic message — never say which setting is missing.
-  if (!env.SENDGRID_API_KEY || !env.ALERT_EMAIL) {
+  if (!env.RESEND_API_KEY || !env.ALERT_EMAIL) {
     return respondError('Submissions are temporarily unavailable. Please try again later.', 503);
   }
 
-  const fromEmail = env.FROM_EMAIL || 'orders@griddowndata.com';
+  const fromEmail = env.FROM_EMAIL || 'GridDownData <contact@griddowndata.com>';
   const subject = `New Field Report submission: ${data.title.trim()}`;
+  // One idempotency key per submission, reused across the retry below so a
+  // retry after a lost response cannot send the story twice.
+  const idempotencyKey = `field-report-${crypto.randomUUID()}`;
 
-  try {
-    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.SENDGRID_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        personalizations: [{ to: [{ email: env.ALERT_EMAIL }] }],
-        from: { email: fromEmail },
-        reply_to: { email: data.email.trim() },
-        subject,
-        content: [{ type: 'text/plain', value: formatEmailBody(data) }],
-      }),
+  let sent = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    sent = await sendResendEmail(env, {
+      from: fromEmail,
+      to: env.ALERT_EMAIL,
+      replyTo: 'contact@griddowndata.com',
+      subject,
+      text: formatEmailBody(data),
+      idempotencyKey,
     });
-    if (!res.ok) {
-      console.error('Field Report email failed:', res.status, await res.text());
-      return respondError('We could not send your submission right now. Please try again later.', 502);
+    if (sent.ok) break;
+    if (attempt === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
-  } catch (err) {
-    console.error('Field Report email failed:', err);
-    return respondError('We could not send your submission right now. Please try again later.', 502);
+  }
+  if (!sent.ok) {
+    // The story was NOT saved anywhere — say so plainly and give the
+    // fallback instead of silently discarding it. The contributor's email
+    // is in the message body; reply_to is the site inbox per policy.
+    console.error('Field Report email failed:', sent.error);
+    return respondError(
+      'We could not send your Field Report right now, and it was not saved. ' +
+        'Please email it directly to contact@griddowndata.com and we will take it from there.',
+      502,
+    );
   }
 
   // Delivered by email to the private inbox; stored in no database and

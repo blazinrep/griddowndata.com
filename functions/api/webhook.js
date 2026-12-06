@@ -1,4 +1,5 @@
 import { getStripe } from './_shared/stripe.js';
+import { sendResendEmail } from './_shared/resend.js';
 import { DIGITAL_PRODUCTS, arrayBufferToBase64 } from './_shared/digital.js';
 import { watermarkPdf } from './_shared/watermark.js';
 import { presignR2Get, r2Configured } from './_shared/r2-presign.js';
@@ -65,25 +66,20 @@ async function notifyWebhook(order, url) {
 
 async function notifyEmail(order, env) {
   try {
-    if (!env.SENDGRID_API_KEY || !env.ALERT_EMAIL) return;
-    const fromEmail = env.FROM_EMAIL || 'orders@griddowndata.com';
-    const body = formatEmailBody(order);
-    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.SENDGRID_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        personalizations: [{ to: [{ email: env.ALERT_EMAIL }] }],
-        from: { email: fromEmail },
-        subject: `New GridDownData order ${order.orderId.slice(-6)}`,
-        content: [{ type: 'text/plain', value: body }],
-      }),
+    if (!env.RESEND_API_KEY || !env.ALERT_EMAIL) return;
+    const fromEmail = env.FROM_EMAIL || 'GridDownData <contact@griddowndata.com>';
+    // Idempotency key is the Stripe session id: a retried webhook for the
+    // same order cannot send the admin a duplicate notification.
+    const result = await sendResendEmail(env, {
+      from: fromEmail,
+      to: env.ALERT_EMAIL,
+      replyTo: 'contact@griddowndata.com',
+      subject: `New GridDownData order ${order.orderId.slice(-6)}`,
+      text: formatEmailBody(order),
+      idempotencyKey: `order-notify-${order.orderId}`,
     });
-    if (!res.ok) {
-      const text = await res.text();
-      console.warn('SendGrid returned error:', res.status, text);
+    if (!result.ok) {
+      console.warn('Order notification email failed:', result.error);
     }
   } catch (err) {
     console.error('Failed to send email notification:', err);
@@ -96,7 +92,7 @@ async function deliverDigitalProduct(order, env) {
   try {
     const item = DIGITAL_PRODUCTS[order.product];
     if (!item) return; // not a digital product — nothing to deliver
-    if (!env.SENDGRID_API_KEY) { console.warn('SENDGRID_API_KEY not set; cannot deliver PDF'); return; }
+    if (!env.RESEND_API_KEY) { console.warn('RESEND_API_KEY not set; cannot deliver PDF'); return; }
     if (!env.PDF_BUCKET) { console.warn('PDF_BUCKET not bound; cannot deliver PDF'); return; }
     if (!order.customer_email) { console.warn('No customer email on order; cannot deliver PDF'); return; }
 
@@ -111,39 +107,32 @@ async function deliverDigitalProduct(order, env) {
     }
     const base64 = arrayBufferToBase64(bytes);
 
-    const fromEmail = env.FROM_EMAIL || 'orders@griddowndata.com';
+    const fromEmail = env.FROM_EMAIL || 'GridDownData <contact@griddowndata.com>';
     const baseUrl = env.BASE_URL || 'https://griddowndata.com';
     const downloadUrl = `${baseUrl}/api/download?session_id=${order.orderId}`;
 
-    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.SENDGRID_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        personalizations: [{ to: [{ email: order.customer_email }] }],
-        from: { email: fromEmail, name: 'GridDownData' },
-        subject: 'Your Grid-Down Data Blueprint is ready',
-        content: [{
-          type: 'text/plain',
-          value:
-            `Thanks for your order.\n\n` +
-            `Your Grid-Down Data Blueprint is attached to this email as a PDF.\n` +
-            `You can also download it here (link tied to your purchase): ${downloadUrl}\n\n` +
-            `Save it somewhere safe — once downloaded it works with no internet.\n\n` +
-            `— GridDownData`,
-        }],
-        attachments: [{
-          content: base64,
-          filename: item.filename,
-          type: 'application/pdf',
-          disposition: 'attachment',
-        }],
-      }),
+    // Idempotency key is the Stripe session id: a retried webhook for the
+    // same order cannot email the buyer a second copy of the Blueprint.
+    const result = await sendResendEmail(env, {
+      from: fromEmail,
+      to: order.customer_email,
+      replyTo: 'contact@griddowndata.com',
+      subject: 'Your Grid-Down Data Blueprint is ready',
+      text:
+        `Thanks for your order.\n\n` +
+        `Your Grid-Down Data Blueprint is attached to this email as a PDF.\n` +
+        `You can also download it here (link tied to your purchase): ${downloadUrl}\n\n` +
+        `Save it somewhere safe — once downloaded it works with no internet.\n\n` +
+        `— GridDownData`,
+      attachments: [{
+        content: base64,
+        filename: item.filename,
+        content_type: 'application/pdf',
+      }],
+      idempotencyKey: `blueprint-${order.orderId}`,
     });
-    if (!res.ok) {
-      console.warn('Digital delivery email failed:', res.status, await res.text());
+    if (!result.ok) {
+      console.warn('Digital delivery email failed:', result.error);
     }
   } catch (err) {
     console.error('Failed to deliver digital product:', err);
@@ -172,7 +161,7 @@ async function deliverOsPack(order, env) {
       return;
     }
 
-    if (!env.SENDGRID_API_KEY) { console.warn('SENDGRID_API_KEY not set; cannot email OS Pack links'); return; }
+    if (!env.RESEND_API_KEY) { console.warn('RESEND_API_KEY not set; cannot email OS Pack links'); return; }
     if (!order.customer_email) { console.warn('No customer email on order; cannot deliver OS Pack'); return; }
     if (!r2Configured(env)) { console.warn('R2_* env vars not set; cannot generate OS Pack links'); return; }
 
@@ -185,7 +174,7 @@ async function deliverOsPack(order, env) {
 
     const baseUrl = env.BASE_URL || 'https://griddowndata.com';
     const downloadPageUrl = `${baseUrl}/thank-you.html?session_id=${encodeURIComponent(order.orderId)}&product=os-pack`;
-    const fromEmail = env.FROM_EMAIL || 'orders@griddowndata.com';
+    const fromEmail = env.FROM_EMAIL || 'GridDownData <contact@griddowndata.com>';
 
     const linkLines = files.map((f) => `- ${f.label}: ${f.url}`).join('\n');
     const body =
@@ -200,21 +189,18 @@ async function deliverOsPack(order, env) {
       `Save everything somewhere safe — once downloaded it all works with no internet.\n\n` +
       `— GridDownData`;
 
-    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.SENDGRID_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        personalizations: [{ to: [{ email: order.customer_email }] }],
-        from: { email: fromEmail, name: 'GridDownData' },
-        subject: 'Your GridDownData OS Pack downloads are ready',
-        content: [{ type: 'text/plain', value: body }],
-      }),
+    // Idempotency key is the Stripe session id: a retried webhook for the
+    // same order cannot email the buyer a second set of OS Pack links.
+    const result = await sendResendEmail(env, {
+      from: fromEmail,
+      to: order.customer_email,
+      replyTo: 'contact@griddowndata.com',
+      subject: 'Your GridDownData OS Pack downloads are ready',
+      text: body,
+      idempotencyKey: `ospack-${order.orderId}`,
     });
-    if (!res.ok) {
-      console.warn('OS Pack delivery email failed:', res.status, await res.text());
+    if (!result.ok) {
+      console.warn('OS Pack delivery email failed:', result.error);
     }
   } catch (err) {
     console.error('Failed to deliver OS Pack:', err);
