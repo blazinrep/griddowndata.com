@@ -25,6 +25,18 @@ The socket wrench photograph was replaced (see item 8): the previous photo had a
 strong cast shadow and only 480 × 360 px resolution. The replacement is a clean
 ratchet on a white background, cropped from a larger set photograph.
 
+**Screwdriver tip close-ups (v2.1, Dec 6, 2026):** the tip close-ups in the
+workshop tool dialogs were replaced with sharp macro photographs. Each shows the
+screwdriver tip beside its matching screw head, on a clean white background, so
+children can tell the Phillips cross tip from the flathead flat blade at a glance.
+Both are real macro photographs by the same photographer, Bronzaclose, released
+under CC0 (public-domain dedication) — no attribution required. Sources:
+Phillips tip + screw: https://commons.wikimedia.org/wiki/File:PHILLIPS_screwdriver_and_screw.JPG ;
+flathead tip + screw: https://commons.wikimedia.org/wiki/File:%D0%92%D0%B8%D0%BD%D1%82_%D0%B8_%D0%BE%D1%82%D0%B2%D1%91%D1%80%D1%82%D0%BA%D0%B0_%D1%81_%D0%BF%D1%80%D1%8F%D0%BC%D1%8B%D0%BC_%D1%88%D0%BB%D0%B8%D1%86%D0%B5%D0%BC.JPG .
+Backgrounds removed locally (rembg / OpenCV); the tools themselves are unaltered.
+These tip close-ups are separate photographs from the two full-tool screwdriver
+photos (items 2 and 3) — they do not replace them.
+
 Attribution: 4 of the 8 photos require attribution (both screwdrivers, pliers,
 socket wrench). Attribution should be credited on the lesson page (e.g. a photo
 credits line) as noted per tool below.
@@ -56,8 +68,9 @@ credits line) as noted per tool below.
 - **Notes:** 1980s Phillips screwdriver by German company Wittekind, green handle.
   **v2:** outdoor rock/forest background removed; thin silver shaft preserved via
   targeted recovery; rotated diagonally and standardized to the 800 × 800 card
-  format. A close-up of the Phillips tip (cropped from this photo) is shown in the
-  workshop tool dialog so children can see the cross-shaped tip.
+  format. The workshop tool dialog shows a separate macro photograph of a
+  Phillips tip beside its matching screw head (Bronzaclose, CC0 — see the
+  tip close-ups note above), not a crop of this photo.
 
 ## 3. Flathead screwdriver
 
@@ -70,9 +83,10 @@ credits line) as noted per tool below.
 - **Local file:** `screwdriver-flathead.jpg` (3,886 × 826 px, 627,566 bytes)
 - **Notes:** 1970s chrome vanadium steel flathead screwdriver by Geilo Verktoy
   (Norway), red handle. **v2:** outdoor snow/rock background removed; rotated
-  diagonally and standardized to the 800 × 800 card format. A close-up of the
-  flathead tip (cropped from this photo) is shown in the workshop tool dialog so
-  children can compare the flat blade with the Phillips cross tip.
+  diagonally and standardized to the 800 × 800 card format. The workshop tool
+  dialog shows a separate macro photograph of a flathead tip beside its matching
+  slotted screw head (Bronzaclose, CC0 — see the tip close-ups note above), not
+  a crop of this photo.
 
 ## 4. Tape measure
 
