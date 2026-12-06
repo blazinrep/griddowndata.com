@@ -13,10 +13,15 @@
 //   send when a webhook is retried or a request is repeated after a lost
 //   response. Callers pass a stable per-event key (e.g. a Stripe session id).
 // - Failures return { ok:false } with a short error code and a `transient`
-//   flag (true for network errors and Resend 5xx — worth retrying; false
-//   for 4xx validation errors and missing config). Callers decide what the
-//   user sees and whether to retry. Only the HTTP status and a truncated
-//   provider message are logged — never the request body.
+//   flag (true for network errors, Resend 5xx, and HTTP 429 rate limiting —
+//   worth retrying; false for 4xx validation errors and missing config).
+//   A 429 also carries `retryAfterMs` when Resend sends a Retry-After
+//   header (seconds, capped at 10s — a longer wait is deferred to the
+//   platform retry, e.g. Stripe re-delivering the webhook). Callers use
+//   retryAfterMs as the delay before their one retry, falling back to
+//   500ms. Callers decide what the user sees and whether to retry. Only
+//   the HTTP status and a truncated provider message are logged — never
+//   the request body.
 
 const RESEND_URL = 'https://api.resend.com/emails';
 
@@ -67,8 +72,27 @@ export async function sendResendEmail(env, options) {
       }
     }
     console.error('Resend send failed:', res.status, detail.slice(0, 200));
-    // 5xx is transient (worth a retry); 4xx is a permanent rejection.
-    return { ok: false, error: `resend_${res.status}`, transient: res.status >= 500 };
+    // 5xx and 429 are transient (worth a retry); other 4xx are permanent.
+    // A 429 is rate limiting, not a rejection — the request may succeed
+    // after the wait Resend asks for (Retry-After, in seconds).
+    const isTransient = res.status >= 500 || res.status === 429;
+    let retryAfterMs;
+    if (res.status === 429) {
+      const raw = res.headers.get('retry-after');
+      const secs = raw ? parseInt(raw, 10) : NaN;
+      if (!Number.isNaN(secs) && secs >= 0) {
+        // Cap the in-function wait at 10s; a longer Retry-After is
+        // deferred to the platform retry (the webhook's 500, or the
+        // user's retry) rather than holding this function open.
+        retryAfterMs = Math.min(secs * 1000, 10000);
+      }
+    }
+    return {
+      ok: false,
+      error: `resend_${res.status}`,
+      transient: isTransient,
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    };
   }
 
   let data = {};

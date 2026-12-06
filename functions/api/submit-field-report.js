@@ -321,9 +321,12 @@ export async function onRequestPost(context) {
       text: formatEmailBody(data),
       idempotencyKey,
     });
-    if (sent.ok) break;
+    // Retry once on a transient failure only (network, 5xx, 429) — a
+    // permanent rejection (4xx) cannot be fixed by retrying. The retry
+    // waits the Retry-After Resend asked for (429), if any.
+    if (sent.ok || !sent.transient) break;
     if (attempt === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, sent.retryAfterMs ?? 500));
     }
   }
   if (!sent.ok) {

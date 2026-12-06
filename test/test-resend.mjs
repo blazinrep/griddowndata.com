@@ -20,7 +20,7 @@ function check(name, ok, extra = '') {
 
 // ---- fetch mock -----------------------------------------------------------
 let fetchCalls = [];
-let fetchBehaviour = 'ok'; // 'ok' | 'fail-once' | 'fail-always' | 'fail-400' | 'throw'
+let fetchBehaviour = 'ok'; // 'ok' | 'fail-once' | 'fail-always' | 'fail-400' | 'fail-429' | 'fail-429-no-header' | 'fail-429-long' | 'throw'
 function mockFetch(url, opts) {
   fetchCalls.push({ url, opts, body: opts && opts.body ? JSON.parse(opts.body) : null });
   if (typeof url === 'string' && url.includes('api.stripe.com')) {
@@ -35,6 +35,15 @@ function mockFetch(url, opts) {
   }
   if (fetchBehaviour === 'fail-400') {
     return Promise.resolve(new Response(JSON.stringify({ message: 'mock validation error' }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+  }
+  if (fetchBehaviour === 'fail-429') {
+    return Promise.resolve(new Response(JSON.stringify({ message: 'mock rate limited' }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '1' } }));
+  }
+  if (fetchBehaviour === 'fail-429-no-header') {
+    return Promise.resolve(new Response(JSON.stringify({ message: 'mock rate limited' }), { status: 429, headers: { 'Content-Type': 'application/json' } }));
+  }
+  if (fetchBehaviour === 'fail-429-long') {
+    return Promise.resolve(new Response(JSON.stringify({ message: 'mock rate limited' }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '120' } }));
   }
   if (fetchBehaviour === 'fail-once' && fetchCalls.filter(c => c.url.includes('resend')).length === 1) {
     return Promise.resolve(new Response(JSON.stringify({ message: 'mock transient error' }), { status: 502, headers: { 'Content-Type': 'application/json' } }));
@@ -111,6 +120,22 @@ reset();
 fetchBehaviour = 'fail-400';
 r = await sendResendEmail({ RESEND_API_KEY: TEST_KEY }, { from: 'a@b.com', to: 'c@d.com', subject: 'x', text: 'y' });
 check('helper returns ok:false + not transient on 400', r.ok === false && r.error === 'resend_400' && r.transient === false);
+
+reset();
+fetchBehaviour = 'fail-429';
+r = await sendResendEmail({ RESEND_API_KEY: TEST_KEY }, { from: 'a@b.com', to: 'c@d.com', subject: 'x', text: 'y' });
+check('helper returns ok:false + transient on 429', r.ok === false && r.error === 'resend_429' && r.transient === true);
+check('helper parses Retry-After into retryAfterMs', r.retryAfterMs === 1000);
+
+reset();
+fetchBehaviour = 'fail-429-no-header';
+r = await sendResendEmail({ RESEND_API_KEY: TEST_KEY }, { from: 'a@b.com', to: 'c@d.com', subject: 'x', text: 'y' });
+check('helper 429 without Retry-After is transient with no retryAfterMs', r.ok === false && r.error === 'resend_429' && r.transient === true && r.retryAfterMs === undefined);
+
+reset();
+fetchBehaviour = 'fail-429-long';
+r = await sendResendEmail({ RESEND_API_KEY: TEST_KEY }, { from: 'a@b.com', to: 'c@d.com', subject: 'x', text: 'y' });
+check('helper caps a long Retry-After at 10s', r.retryAfterMs === 10000);
 
 reset();
 fetchBehaviour = 'throw';
@@ -194,6 +219,18 @@ check('field report persistent failure returns 502', resp.status === 502);
 check('field report failure message names contact@ fallback', typeof j.error === 'string' && j.error.includes('contact@griddowndata.com'));
 check('field report failure message says it was not saved', typeof j.error === 'string' && j.error.includes('not saved'));
 check('field report failure attempts send twice (retry)', fetchCalls.filter(x => x.url.includes('resend')).length === 2);
+
+reset();
+fetchBehaviour = 'fail-429';
+resp = await submitFieldReport({ request: fieldReq(goodStory), env: fieldEnv });
+j = await resp.json();
+check('field report 429 retries once then returns 502', resp.status === 502 && fetchCalls.filter(x => x.url.includes('resend')).length === 2);
+
+reset();
+fetchBehaviour = 'fail-400';
+resp = await submitFieldReport({ request: fieldReq(goodStory), env: fieldEnv });
+j = await resp.json();
+check('field report 400 does not retry (1 call) then 502', resp.status === 502 && fetchCalls.filter(x => x.url.includes('resend')).length === 1);
 
 reset();
 resp = await submitFieldReport({ request: fieldReq(goodStory), env: { ALERT_EMAIL: 'alerts@example.com' } });
@@ -330,6 +367,17 @@ fetchBehaviour = 'fail-400';
   check('webhook permanent (400) delivery failure returns 200', resp.status === 200 && j.received === true);
 }
 
+// C5b: 429 rate limiting is transient -> 500 (Stripe retries), retries once
+reset();
+fetchBehaviour = 'fail-429';
+{
+  const bucket = makeBucket();
+  resp = await webhook.onRequestPost({ request: hookReqFor('checkout.session.completed', makeSession()), env: hookEnvFor(bucket) });
+  check('webhook 429 rate limiting returns 500', resp.status === 500);
+  const resendCalls = fetchCalls.filter(x => x.url.includes('resend'));
+  check('webhook 429 retried each email once', resendCalls.length === 4); // admin x2 + blueprint x2
+}
+
 // C6: OS Pack order while paused -> admin notified, no OS Pack email
 reset();
 {
@@ -342,14 +390,67 @@ reset();
   check('webhook OS Pack paused sends no ospack email', !resendCalls.some(x => (x.opts.headers['Idempotency-Key'] || '').startsWith('ospack-')));
 }
 
-// C7: missing key -> 200, no email; bad signature -> 400, no email
+// C7: missing config -> 500 (visible, recoverable), not a silent 200; bad signature -> 400, no email
 reset();
 {
   const bucket = makeBucket();
   resp = await webhook.onRequestPost({ request: hookReqFor('checkout.session.completed', makeSession()), env: { ...hookEnvFor(bucket), RESEND_API_KEY: undefined } });
   j = await resp.json().catch(() => ({}));
-  check('webhook without RESEND_API_KEY still returns 200', resp.status === 200 && j.received === true);
+  check('webhook without RESEND_API_KEY returns 500 (not a silent 200)', resp.status === 500);
+  check('webhook 500 names the missing config', typeof j.error === 'string' && j.error.includes('email_not_configured'));
   check('webhook without RESEND_API_KEY sends no email', fetchCalls.filter(x => x.url.includes('resend')).length === 0);
+}
+reset();
+{
+  const bucket = makeBucket();
+  resp = await webhook.onRequestPost({ request: hookReqFor('checkout.session.completed', makeSession()), env: { ...hookEnvFor(bucket), ALERT_EMAIL: undefined } });
+  j = await resp.json().catch(() => ({}));
+  check('webhook without ALERT_EMAIL returns 500', resp.status === 500);
+  const resendCalls = fetchCalls.filter(x => x.url.includes('resend'));
+  check('webhook without ALERT_EMAIL still sends the buyer email', resendCalls.length === 1 && resendCalls[0].body.to === 'buyer@example.com');
+  const st = await getDeliveryStatus({ PDF_BUCKET: bucket }, 'cs_test_session_abc123');
+  check('webhook without ALERT_EMAIL records the buyer delivery only', st && st.sent.blueprint === true && !st.sent['order-notify']);
+}
+reset();
+{
+  const bucket = makeBucket();
+  resp = await webhook.onRequestPost({ request: hookReqFor('checkout.session.completed', makeSession()), env: { ...hookEnvFor(bucket), PDF_BUCKET: undefined } });
+  j = await resp.json().catch(() => ({}));
+  check('webhook without PDF_BUCKET returns 500', resp.status === 500);
+  const resendCalls = fetchCalls.filter(x => x.url.includes('resend'));
+  check('webhook without PDF_BUCKET still sends the admin email', resendCalls.length === 1 && resendCalls[0].body.to === 'alerts@example.com');
+  check('webhook without PDF_BUCKET sends no buyer email', !resendCalls.some(x => x.body.to === 'buyer@example.com'));
+}
+reset();
+{
+  const bucket = makeBucket();
+  bucket.store.delete('GridDown-Data-Blueprint.pdf');
+  resp = await webhook.onRequestPost({ request: hookReqFor('checkout.session.completed', makeSession()), env: hookEnvFor(bucket) });
+  j = await resp.json().catch(() => ({}));
+  check('webhook with PDF missing from R2 returns 500', resp.status === 500);
+  check('webhook PDF-missing 500 names pdf_missing', typeof j.error === 'string' && j.error.includes('pdf_missing'));
+}
+
+// C8: ORDER_WEBHOOK_URL fires once per order; a Stripe retry does not duplicate it
+reset();
+{
+  const bucket = makeBucket();
+  const env = { ...hookEnvFor(bucket), ORDER_WEBHOOK_URL: 'https://hooks.zapier.com/hooks/catch/test/abc123/' };
+  resp = await webhook.onRequestPost({ request: hookReqFor('checkout.session.completed', makeSession()), env });
+  j = await resp.json().catch(() => ({}));
+  check('webhook with ORDER_WEBHOOK_URL returns 200', resp.status === 200 && j.received === true);
+  const zapCalls = fetchCalls.filter(x => x.url.includes('hooks.zapier.com'));
+  check('webhook calls ORDER_WEBHOOK_URL once on first delivery', zapCalls.length === 1);
+  check('webhook order webhook payload has the order id', zapCalls[0] && zapCalls[0].body && zapCalls[0].body.orderId === 'cs_test_session_abc123');
+  const st = await getDeliveryStatus({ PDF_BUCKET: bucket }, 'cs_test_session_abc123');
+  check('webhook records order-webhook in delivery status', st && st.sent['order-webhook'] === true);
+  // Second delivery for the same order (Stripe retry): no duplicate Zapier call, no duplicate emails.
+  fetchCalls = []; logged = [];
+  resp = await webhook.onRequestPost({ request: hookReqFor('checkout.session.completed', makeSession()), env });
+  j = await resp.json().catch(() => ({}));
+  check('webhook retry returns 200', resp.status === 200 && j.received === true);
+  check('webhook retry does not call ORDER_WEBHOOK_URL again', fetchCalls.filter(x => x.url.includes('hooks.zapier.com')).length === 0);
+  check('webhook retry sends no duplicate emails', fetchCalls.filter(x => x.url.includes('resend')).length === 0);
 }
 reset();
 {

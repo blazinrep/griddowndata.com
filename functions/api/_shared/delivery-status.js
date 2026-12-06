@@ -5,17 +5,31 @@
 // webhook retried days later (or re-triggered by hand) can skip emails that
 // already went out instead of sending a duplicate.
 //
+// BEST-EFFORT DEDUPLICATION, NOT GUARANTEED EXACTLY-ONCE DELIVERY.
+// This record makes a duplicate send unlikely, but it cannot rule one out:
+// - Two concurrent webhook deliveries for the same order can both read
+//   "not sent" before either one writes the record.
+// - The record is written AFTER the send succeeds. If the function is
+//   interrupted between the send and the write, a retry sends again.
+// - A failed status read returns null (treated as "not sent"), and a
+//   failed status write is logged and ignored, so a retry after either
+//   failure can resend.
+// Resend's own 24h idempotency key covers the concurrent case inside that
+// window; this record covers the long-term case. Net effect: at-least-once
+// delivery with best-effort deduplication. A duplicate email is possible
+// in a narrow race, and must be treated as a tolerable outcome, not a bug
+// in the caller.
+//
 // Storage: the existing R2 bucket already bound as env.PDF_BUCKET — no new
 // infrastructure, no KV namespace. One small JSON object per order, under
 // the `delivery-status/` prefix (kept apart from the product PDFs):
 //   delivery-status/<stripe-session-id>.json
-//   { orderId, sent: { "order-notify": true, "blueprint": true }, updatedAt }
+//   { orderId, sent: { "order-notify": true, "blueprint": true, "order-webhook": true }, updatedAt }
 //
-// Callers check the status BEFORE sending each email and mark it AFTER a
-// successful send. A concurrent double-delivery inside the 24h window is
-// still covered by Resend's idempotency key; this record covers everything
-// after that window, and lets an admin see exactly which emails an order
-// did and did not receive (read the object in the Cloudflare dashboard).
+// Callers check the status BEFORE sending each email (and before the
+// downstream order webhook) and mark it AFTER a successful send. The same
+// record also gates the ORDER_WEBHOOK_URL call, so a Stripe retry cannot
+// fire the downstream Zapier/Make hook twice for one order.
 //
 // Graceful degradation: if the bucket is not bound, or a read/write fails,
 // the helpers return null/false and log a warning — the caller proceeds

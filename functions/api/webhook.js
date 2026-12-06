@@ -55,29 +55,59 @@ function formatEmailBody(order) {
   return lines.join('\n');
 }
 
-async function notifyWebhook(order, url) {
+// Downstream order webhook (ORDER_WEBHOOK_URL — a Zapier / Make / own
+// endpoint, optional, set in the Cloudflare dashboard). A Stripe retry
+// must not duplicate the downstream action, so this call is gated on the
+// same durable delivery status as the emails: it fires once per order and
+// is skipped on a retry. Best-effort: a failed call is logged, NOT marked
+// sent, and does NOT fail the webhook — the order is still fulfilled by
+// email. A later Stripe retry (for any reason) re-attempts it. See
+// delivery-status.js: this is best-effort deduplication, not a guarantee.
+async function notifyOrderWebhook(order, env) {
+  if (!env.ORDER_WEBHOOK_URL) return { ok: true, skipped: true };
   try {
-    const res = await fetch(url, {
+    const status = await getDeliveryStatus(env, order.orderId);
+    if (emailAlreadySent(status, 'order-webhook')) {
+      console.log('Order webhook already sent for', order.orderId, '; skipping');
+      return { ok: true, skipped: true };
+    }
+    const res = await fetch(env.ORDER_WEBHOOK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(order),
     });
     if (!res.ok) {
       console.warn(`ORDER_WEBHOOK_URL returned ${res.status}`);
+      return { ok: false };
     }
+    await markEmailSent(env, order.orderId, 'order-webhook');
+    return { ok: true };
   } catch (err) {
     console.error('Failed to call ORDER_WEBHOOK_URL:', err);
+    return { ok: false };
   }
 }
 
 // Email helpers return a result object so the caller can decide the HTTP
 // response: { ok:true, skipped? } when the email went out, was already sent,
-// or was not applicable; { ok:false, transient } when a send was attempted
-// and failed. A skipped email is a success — it was sent by an earlier
-// webhook invocation for the same order.
+// or was not applicable; { ok:false, transient, error } when a send was
+// attempted and failed, or when a required configuration/binding is
+// missing. A skipped email is a success — it was sent by an earlier
+// webhook invocation for the same order, or it does not apply to this
+// order. A missing configuration is NOT a skip: it is a failure, and a
+// transient one — the webhook returns 500 so the failure is visible in
+// Stripe and a retry after the config is fixed can succeed. Returning 200
+// for a missing config would silently classify an unfulfilled order as a
+// success.
 async function notifyEmail(order, env) {
   try {
-    if (!env.RESEND_API_KEY || !env.ALERT_EMAIL) return { ok: true, skipped: true };
+    if (!env.RESEND_API_KEY || !env.ALERT_EMAIL) {
+      console.error('Email not configured; cannot send order notification', {
+        hasResendKey: !!env.RESEND_API_KEY,
+        hasAlertEmail: !!env.ALERT_EMAIL,
+      });
+      return { ok: false, transient: true, error: 'email_not_configured' };
+    }
     const status = await getDeliveryStatus(env, order.orderId);
     if (emailAlreadySent(status, 'order-notify')) {
       console.log('Order notification already sent for', order.orderId, '; skipping');
@@ -87,6 +117,7 @@ async function notifyEmail(order, env) {
     // Idempotency key is the Stripe session id: a retried webhook for the
     // same order cannot send the admin a duplicate notification.
     // One retry on a transient failure, reusing the same idempotency key.
+    // The retry waits the Retry-After Resend asked for (429), if any.
     let result = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       result = await sendResendEmail(env, {
@@ -99,18 +130,18 @@ async function notifyEmail(order, env) {
       });
       if (result.ok || !result.transient) break;
       if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, result.retryAfterMs ?? 500));
       }
     }
     if (!result.ok) {
       console.warn('Order notification email failed:', result.error);
-      return { ok: false, transient: !!result.transient };
+      return { ok: false, transient: !!result.transient, error: result.error };
     }
     await markEmailSent(env, order.orderId, 'order-notify');
     return { ok: true };
   } catch (err) {
     console.error('Failed to send email notification:', err);
-    return { ok: false, transient: false };
+    return { ok: false, transient: true, error: 'notification_error' };
   }
 }
 
@@ -120,8 +151,15 @@ async function deliverDigitalProduct(order, env) {
   try {
     const item = DIGITAL_PRODUCTS[order.product];
     if (!item) return { ok: true, skipped: true }; // not a digital product — nothing to deliver
-    if (!env.RESEND_API_KEY) { console.warn('RESEND_API_KEY not set; cannot deliver PDF'); return { ok: true, skipped: true }; }
-    if (!env.PDF_BUCKET) { console.warn('PDF_BUCKET not bound; cannot deliver PDF'); return { ok: true, skipped: true }; }
+    // A missing email configuration or R2 binding is a deployment failure,
+    // not a successful fulfillment: return a transient failure so the
+    // webhook answers 500 (visible in Stripe, retried after the config is
+    // fixed) instead of a silent 200. The buyer email is order data, not
+    // configuration — if it is absent the email cannot be sent, but the
+    // buyer still has the thank-you-page download link and the admin
+    // notification alerts Chad, so that case stays a skip.
+    if (!env.RESEND_API_KEY) { console.error('RESEND_API_KEY not set; cannot deliver PDF'); return { ok: false, transient: true, error: 'email_not_configured' }; }
+    if (!env.PDF_BUCKET) { console.error('PDF_BUCKET not bound; cannot deliver PDF'); return { ok: false, transient: true, error: 'pdf_bucket_not_configured' }; }
     if (!order.customer_email) { console.warn('No customer email on order; cannot deliver PDF'); return { ok: true, skipped: true }; }
 
     const status = await getDeliveryStatus(env, order.orderId);
@@ -131,7 +169,7 @@ async function deliverDigitalProduct(order, env) {
     }
 
     const object = await env.PDF_BUCKET.get(item.key);
-    if (!object) { console.error('PDF missing from R2:', item.key); return { ok: false, transient: false }; }
+    if (!object) { console.error('PDF missing from R2:', item.key); return { ok: false, transient: true, error: 'pdf_missing' }; }
     const original = await object.arrayBuffer();
     let bytes = new Uint8Array(original);
     try {
@@ -148,7 +186,8 @@ async function deliverDigitalProduct(order, env) {
     // One retry on a transient failure, reusing the same idempotency key so
     // a retry after a lost response cannot send a second copy. The key is
     // the Stripe session id: a retried webhook for the same order cannot
-    // email the buyer a second copy of the Blueprint.
+    // email the buyer a second copy of the Blueprint. The retry waits the
+    // Retry-After Resend asked for (429), if any.
     let result = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       result = await sendResendEmail(env, {
@@ -171,18 +210,18 @@ async function deliverDigitalProduct(order, env) {
       });
       if (result.ok || !result.transient) break;
       if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, result.retryAfterMs ?? 500));
       }
     }
     if (!result.ok) {
       console.warn('Digital delivery email failed:', result.error);
-      return { ok: false, transient: !!result.transient };
+      return { ok: false, transient: !!result.transient, error: result.error };
     }
     await markEmailSent(env, order.orderId, 'blueprint');
     return { ok: true };
   } catch (err) {
     console.error('Failed to deliver digital product:', err);
-    return { ok: false, transient: false };
+    return { ok: false, transient: true, error: 'delivery_error' };
   }
 }
 
@@ -208,9 +247,9 @@ async function deliverOsPack(order, env) {
       return { ok: true, skipped: true };
     }
 
-    if (!env.RESEND_API_KEY) { console.warn('RESEND_API_KEY not set; cannot email OS Pack links'); return { ok: true, skipped: true }; }
+    if (!env.RESEND_API_KEY) { console.error('RESEND_API_KEY not set; cannot email OS Pack links'); return { ok: false, transient: true, error: 'email_not_configured' }; }
     if (!order.customer_email) { console.warn('No customer email on order; cannot deliver OS Pack'); return { ok: true, skipped: true }; }
-    if (!r2Configured(env)) { console.warn('R2_* env vars not set; cannot generate OS Pack links'); return { ok: true, skipped: true }; }
+    if (!r2Configured(env)) { console.error('R2_* env vars not set; cannot generate OS Pack links'); return { ok: false, transient: true, error: 'r2_not_configured' }; }
 
     const status = await getDeliveryStatus(env, order.orderId);
     if (emailAlreadySent(status, 'ospack')) {
@@ -244,7 +283,8 @@ async function deliverOsPack(order, env) {
 
     // One retry on a transient failure, reusing the same idempotency key.
     // The key is the Stripe session id: a retried webhook for the same
-    // order cannot email the buyer a second set of OS Pack links.
+    // order cannot email the buyer a second set of OS Pack links. The
+    // retry waits the Retry-After Resend asked for (429), if any.
     let result = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       result = await sendResendEmail(env, {
@@ -257,18 +297,18 @@ async function deliverOsPack(order, env) {
       });
       if (result.ok || !result.transient) break;
       if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, result.retryAfterMs ?? 500));
       }
     }
     if (!result.ok) {
       console.warn('OS Pack delivery email failed:', result.error);
-      return { ok: false, transient: !!result.transient };
+      return { ok: false, transient: !!result.transient, error: result.error };
     }
     await markEmailSent(env, order.orderId, 'ospack');
     return { ok: true };
   } catch (err) {
     console.error('Failed to deliver OS Pack:', err);
-    return { ok: false, transient: false };
+    return { ok: false, transient: true, error: 'ospack_error' };
   }
 }
 
@@ -339,24 +379,30 @@ export async function onRequestPost(context) {
       created: new Date(session.created * 1000).toISOString(),
     };
 
-    if (env.ORDER_WEBHOOK_URL) {
-      await notifyWebhook(order, env.ORDER_WEBHOOK_URL);
-    }
-    await notifyEmail(order, env);        // admin notification
+    // The downstream order webhook is deduped by the delivery status and
+    // best-effort: a failed call is logged and re-attempted on a later
+    // retry, but it does not fail the webhook on its own.
+    await notifyOrderWebhook(order, env);
+    const notification = await notifyEmail(order, env);        // admin notification
     const delivery = await deliverDigitalProduct(order, env); // customer PDF delivery (diy-guide)
     const osPack = await deliverOsPack(order, env);         // customer download links (os-pack)
 
-    // Recovery for a failed customer delivery: return 500 so Stripe retries
-    // this webhook. Already-sent emails are skipped via the durable delivery
-    // status, so a retry cannot duplicate them — it only re-attempts the
-    // ones that failed. Permanent failures (bad address, validation) return
-    // 200 instead: retrying cannot fix them, and the buyer still has the
-    // thank-you-page download link as the recovery path.
-    const customerFailedTransient =
-      (delivery && delivery.ok === false && delivery.transient) ||
-      (osPack && osPack.ok === false && osPack.transient);
-    if (customerFailedTransient) {
-      return jsonResponse({ error: 'Customer delivery email failed; will retry.' }, 500);
+    // Recovery for a failed step: return 500 so Stripe retries this
+    // webhook. Already-sent emails and the downstream webhook call are
+    // skipped via the durable delivery status, so a retry cannot
+    // duplicate them — it only re-attempts the ones that failed. A
+    // missing email configuration or R2 binding is a deployment problem,
+    // not a successful fulfillment: it returns 500 (visible in Stripe,
+    // retried after the config is fixed) instead of a silent 200.
+    // Permanent failures (bad address, validation) return 200 instead:
+    // retrying cannot fix them, and the buyer still has the thank-you-
+    // page download link as the recovery path.
+    const failures = [];
+    if (notification && notification.ok === false && notification.transient) failures.push(`order-notify: ${notification.error || 'failed'}`);
+    if (delivery && delivery.ok === false && delivery.transient) failures.push(`blueprint: ${delivery.error || 'failed'}`);
+    if (osPack && osPack.ok === false && osPack.transient) failures.push(`ospack: ${osPack.error || 'failed'}`);
+    if (failures.length > 0) {
+      return jsonResponse({ error: `Order processing failed (${failures.join('; ')}). Stripe will retry.` }, 500);
     }
   }
 
