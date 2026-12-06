@@ -118,7 +118,7 @@
     <nav class="edu-nav" aria-label="Education">
       <a href="/education/">Education</a>
       <a href="/education/my-first-toolbox/">My First Toolbox</a>
-      <a href="/education/my-first-toolbox/workshop/">Workshop</a>
+      <a class="workshop-entry" href="/education/my-first-toolbox/workshop/">Workshop</a>
       <a href="https://griddowndata.com/">GridDownData</a>
     </nav>
   </div>
@@ -151,7 +151,7 @@
         </div>
         <div class="actions">
           <a class="btn" href="/education/my-first-toolbox/">About the lesson</a>
-          <a class="btn btn-ghost" href="/education/my-first-toolbox/workshop/">Open the workshop</a>
+          <a class="btn btn-ghost workshop-entry" href="/education/my-first-toolbox/workshop/">Open the workshop</a>
         </div>
       </div>
     </article>
@@ -187,5 +187,21 @@
     <a href="/education/my-first-toolbox/">My First Toolbox</a>
   </div>
 </footer>
+
+<script>
+(function(){
+  // Parent-facing analytics only (this page is for parents, not children).
+  function track(event, params){
+    if (typeof gtag === 'function') { gtag('event', event, params); }
+  }
+  // Every parent-facing workshop entry button fires toolbox_lesson_start.
+  var entries = document.querySelectorAll('a.workshop-entry');
+  entries.forEach(function(el){
+    el.addEventListener('click', function(){
+      track('toolbox_lesson_start', { 'page_path': location.pathname });
+    });
+  });
+})();
+</script>
 </body>
 </html>
