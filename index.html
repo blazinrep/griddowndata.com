@@ -555,8 +555,8 @@ ml('account', '2342326');
           <p class="body">When the internet goes down, what will you know? This is the step-by-step guide to building your own independent emergency knowledge vault — offline maps, medical references, documents, and backups — using equipment you may already own. Ten chapters and nine printable checklists, with a system you can test before you need it.</p>
           <p class="body"><strong>Kindle $9.99 &middot; Paperback $16.95.</strong> By Chad Gill, retired firefighter and founder of GridDownData.</p>
           <div class="actions">
-            <a href="https://www.amazon.com/dp/B0GX2YNVZX?maas=maas_adg_1DDE93E52D61A24A263DB98A186184E7_afap_abs&amp;ref_=aa_maas&amp;tag=maas" class="btn btn-primary" rel="noopener">Get it on Kindle — $9.99</a>
-            <a href="https://www.amazon.com/dp/B0HSYTML85?maas=maas_adg_5917A49AE1D668A93586CFB31232A53B_afap_abs&amp;ref_=aa_maas&amp;tag=maas" class="btn btn-ghost" rel="noopener">Paperback — $16.95</a>
+            <a data-book-format="kindle" data-placement="homepage" href="https://www.amazon.com/dp/B0GX2YNVZX?maas=maas_adg_1DDE93E52D61A24A263DB98A186184E7_afap_abs&amp;ref_=aa_maas&amp;tag=maas" class="btn btn-primary" rel="noopener">Get it on Kindle — $9.99</a>
+            <a data-book-format="paperback" data-placement="homepage" href="https://www.amazon.com/dp/B0HSYTML85?maas=maas_adg_5917A49AE1D668A93586CFB31232A53B_afap_abs&amp;ref_=aa_maas&amp;tag=maas" class="btn btn-ghost" rel="noopener">Paperback — $16.95</a>
             <a href="/book/" class="btn btn-ghost">About the book &rarr;</a>
           </div>
         </div>
@@ -1135,5 +1135,22 @@ ml('account', '2342326');
   });
   </script>
 
+<script>
+(function(){
+  function trackAmazonBookClick(e){
+    var a = e.currentTarget;
+    if (typeof gtag !== 'function') return;
+    gtag('event', 'amazon_book_click', {
+      'book_format': a.getAttribute('data-book-format'),
+      'placement': a.getAttribute('data-placement'),
+      'page_path': location.pathname,
+      'transport_type': 'beacon'
+    });
+  }
+  document.querySelectorAll('a[href*="amazon.com/dp/"]').forEach(function(a){
+    a.addEventListener('click', trackAmazonBookClick);
+  });
+})();
+</script>
 </body>
 </html>
