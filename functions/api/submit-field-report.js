@@ -313,7 +313,10 @@ export async function onRequestPost(context) {
     sent = await sendResendEmail(env, {
       from: fromEmail,
       to: env.ALERT_EMAIL,
-      replyTo: 'contact@griddowndata.com',
+      // Reply-To is the contributor's validated email (data.email passed
+      // validation above), so a reply reaches the person who wrote in.
+      // The sender stays the site inbox, contact@griddowndata.com.
+      replyTo: data.email.trim(),
       subject,
       text: formatEmailBody(data),
       idempotencyKey,
@@ -325,8 +328,8 @@ export async function onRequestPost(context) {
   }
   if (!sent.ok) {
     // The story was NOT saved anywhere — say so plainly and give the
-    // fallback instead of silently discarding it. The contributor's email
-    // is in the message body; reply_to is the site inbox per policy.
+    // fallback instead of silently discarding it. The reply-to above is
+    // the contributor's address, so this error is only about the send.
     console.error('Field Report email failed:', sent.error);
     return respondError(
       'We could not send your Field Report right now, and it was not saved. ' +

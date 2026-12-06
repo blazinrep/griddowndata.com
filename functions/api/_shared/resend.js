@@ -12,9 +12,11 @@
 // - An idempotency key (Resend keeps it 24h, max 256 chars) deduplicates a
 //   send when a webhook is retried or a request is repeated after a lost
 //   response. Callers pass a stable per-event key (e.g. a Stripe session id).
-// - Failures return { ok:false } with a short error code; callers decide
-//   what the user sees. Only the HTTP status and a truncated provider
-//   message are logged — never the request body.
+// - Failures return { ok:false } with a short error code and a `transient`
+//   flag (true for network errors and Resend 5xx — worth retrying; false
+//   for 4xx validation errors and missing config). Callers decide what the
+//   user sees and whether to retry. Only the HTTP status and a truncated
+//   provider message are logged — never the request body.
 
 const RESEND_URL = 'https://api.resend.com/emails';
 
@@ -23,7 +25,7 @@ export async function sendResendEmail(env, options) {
 
   if (!env.RESEND_API_KEY) {
     console.warn('RESEND_API_KEY not set; cannot send email');
-    return { ok: false, error: 'email_not_configured' };
+    return { ok: false, error: 'email_not_configured', transient: false };
   }
 
   const headers = {
@@ -49,7 +51,7 @@ export async function sendResendEmail(env, options) {
     // Network failure before Resend saw the request. Log the message only —
     // never the key, never the body.
     console.error('Resend request failed:', err && err.message ? err.message : 'network error');
-    return { ok: false, error: 'network_error' };
+    return { ok: false, error: 'network_error', transient: true };
   }
 
   if (!res.ok) {
@@ -65,7 +67,8 @@ export async function sendResendEmail(env, options) {
       }
     }
     console.error('Resend send failed:', res.status, detail.slice(0, 200));
-    return { ok: false, error: `resend_${res.status}` };
+    // 5xx is transient (worth a retry); 4xx is a permanent rejection.
+    return { ok: false, error: `resend_${res.status}`, transient: res.status >= 500 };
   }
 
   let data = {};
