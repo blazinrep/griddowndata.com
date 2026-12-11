@@ -29,6 +29,125 @@ ORANGE = "#D35400"
 # --- Google Analytics 4 measurement ID (site-wide tracking) ---
 GA_ID = "G-ZLH3SR1EZM"
 
+# --- Consent-gated Google tags (Funding Choices CMP) ---
+# Basic Consent Mode: the AdSense tag and GA4 load ONLY after Funding Choices
+# reports consent granted (or that consent does not apply). The snippet is a
+# plain string (not part of PAGE_TEMPLATE) because its braces would break
+# PAGE_TEMPLATE.format().
+CONSENT_HEAD = """<!-- Funding Choices (Google Privacy & Messaging CMP) — loads the consent message.
+     No AdSense or Analytics tag loads until consent is granted (see below). -->
+<script async src="https://fundingchoicesmessages.google.com/i/pub-7308855805307493?ers=1"></script>
+<script>(function() {function signalGooglefcPresent() {if (!window.frames['googlefcPresent']) {if (document.body) {const iframe = document.createElement('iframe'); iframe.style = 'width: 0; height: 0; border: none; z-index: -1000; left: -1000px; top: -1000px;'; iframe.style.display = 'none'; iframe.name = 'googlefcPresent'; document.body.appendChild(iframe);} else {setTimeout(signalGooglefcPresent, 0);}}}signalGooglefcPresent();})();</script>
+<script>
+/* Consent-gated Google tags — Basic Consent Mode.
+   The AdSense tag and Google Analytics load ONLY after Funding Choices
+   (Google Privacy & Messaging) reports that consent is granted, or that
+   consent does not apply to this visitor. Before that, no Google tag
+   loads and no analytics or advertising request is made. Do NOT rely on
+   gtag consent defaults set to 'denied' — the tags are not loaded at all
+   until consent is confirmed. */
+window.googlefc = window.googlefc || {};
+window.googlefc.callbackQueue = window.googlefc.callbackQueue || [];
+(function () {
+  var ADSENSE_CLIENT = 'ca-pub-7308855805307493';
+  var GA_ID = '__GA_ID__';
+  var tagsLoaded = false;
+  function loadGoogleTags() {
+    if (tagsLoaded) return;
+    tagsLoaded = true;
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+    window.gtag('consent', 'default', {
+      'ad_storage': 'granted',
+      'ad_user_data': 'granted',
+      'ad_personalization': 'granted',
+      'analytics_storage': 'granted'
+    });
+    window.gtag('js', new Date());
+    window.gtag('config', GA_ID);
+    var g = document.createElement('script');
+    g.async = true;
+    g.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID;
+    document.head.appendChild(g);
+    var a = document.createElement('script');
+    a.async = true;
+    a.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + ADSENSE_CLIENT;
+    a.setAttribute('crossorigin', 'anonymous');
+    document.head.appendChild(a);
+  }
+  function consentAllowsTags(s) {
+    if (!s) return false;
+    var E = window.googlefc.ConsentModePurposeStatusEnum;
+    if (!E) return false;
+    var vals = [
+      s.adStoragePurposeConsentStatus,
+      s.adUserDataPurposeConsentStatus,
+      s.adPersonalizationPurposeConsentStatus,
+      s.analyticsStoragePurposeConsentStatus
+    ];
+    for (var i = 0; i < vals.length; i++) {
+      if (vals[i] === E.CONSENT_MODE_PURPOSE_STATUS_UNKNOWN) return false;
+      if (vals[i] === E.CONSENT_MODE_PURPOSE_STATUS_DENIED) return false;
+    }
+    return true;
+  }
+  function deleteGoogleCookies() {
+    var names = [];
+    var cookies = document.cookie ? document.cookie.split(';') : [];
+    for (var i = 0; i < cookies.length; i++) {
+      var name = cookies[i].split('=')[0].trim();
+      if (/^(_ga|_gid|_gat|_gac|_gcl|__gads|__gpi|__eoi)/.test(name)) names.push(name);
+    }
+    var hosts = [window.location.hostname];
+    var parts = window.location.hostname.split('.');
+    if (parts.length > 2) hosts.push('.' + parts.slice(-2).join('.'));
+    names.forEach(function (name) {
+      hosts.forEach(function (host) {
+        document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; domain=' + host + ';';
+      });
+      document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/;';
+    });
+  }
+  window.googlefc.callbackQueue.push({
+    'CONSENT_MODE_DATA_READY': function () {
+      try {
+        if (consentAllowsTags(window.googlefc.getGoogleConsentModeValues())) {
+          loadGoogleTags();
+        }
+      } catch (e) { /* consent data unavailable — tags stay unloaded */ }
+    }
+  });
+  window.googlefc.callbackQueue.push({
+    'CONSENT_API_READY': function () {
+      if (typeof window.__tcfapi !== 'function') return;
+      window.__tcfapi('addEventListener', 2.2, function (tcData, success) {
+        if (!success || !tcData) return;
+        if (tcData.eventStatus !== 'useractioncomplete') return;
+        try {
+          if (!consentAllowsTags(window.googlefc.getGoogleConsentModeValues())) {
+            deleteGoogleCookies();
+            window.location.reload();
+          }
+        } catch (e) { /* ignore */ }
+      });
+    }
+  });
+  window.openPrivacySettings = function (e) {
+    if (e) e.preventDefault();
+    window.googlefc = window.googlefc || {};
+    window.googlefc.callbackQueue = window.googlefc.callbackQueue || [];
+    window.googlefc.callbackQueue.push(function () {
+      window.googlefc.showRevocationMessage();
+    });
+    setTimeout(function () {
+      if (!window.googlefc || typeof window.googlefc.showRevocationMessage !== 'function') {
+        window.location.href = '/privacy/';
+      }
+    }, 1500);
+  };
+})();
+</script>""".replace("__GA_ID__", GA_ID)
+
 # --- Programmatic topic set: each dict becomes its own indexed page. ---
 # Add rows here to scale the site. Keep answers factual and specific.
 TOPICS = [
@@ -169,14 +288,7 @@ TOPICS = [
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id={ga_id}"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){{dataLayer.push(arguments);}}
-  gtag('js', new Date());
-  gtag('config', '{ga_id}');
-</script>
+{consent_head}
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{title}</title>
@@ -232,7 +344,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   {faq_html}
   <a class="cta" href="{base}/#offer">Get Your Vault</a>
 </main>
-<footer style="color:#A9B0A6;font-size:.85rem;text-align:center;padding:28px 0 8px;border-top:1px solid #3A443B;margin-top:48px"><a href="/privacy/" style="color:#A9B0A6">Privacy Policy</a> &middot; <a href="/" style="color:#A9B0A6">GridDownData</a> &middot; Site built by <a href="https://gilldigitalsolutions.com" style="color:#A9B0A6">Gill Digital Solutions</a></footer>
+<footer style="color:#A9B0A6;font-size:.85rem;text-align:center;padding:28px 0 8px;border-top:1px solid #3A443B;margin-top:48px"><a href="/privacy/" style="color:#A9B0A6">Privacy Policy</a> &middot; <a href="/privacy/" onclick="if(window.openPrivacySettings){{openPrivacySettings(event);return false;}}" style="color:#A9B0A6">Privacy settings</a> &middot; <a href="/" style="color:#A9B0A6">GridDownData</a> &middot; Site built by <a href="https://gilldigitalsolutions.com" style="color:#A9B0A6">Gill Digital Solutions</a></footer>
 </body>
 </html>
 """
@@ -278,6 +390,7 @@ def main():
             charcoal=CHARCOAL,
             orange=ORANGE,
             ga_id=GA_ID,
+            consent_head=CONSENT_HEAD,
             h1=esc(t["h1"]),
             answer=esc(t["answer"]),
             intro=esc(t["intro"]),
