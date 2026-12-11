@@ -232,6 +232,7 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
   {faq_html}
   <a class="cta" href="{base}/#offer">Get Your Vault</a>
 </main>
+<footer style="color:#A9B0A6;font-size:.85rem;text-align:center;padding:28px 0 8px;border-top:1px solid #3A443B;margin-top:48px"><a href="/privacy/" style="color:#A9B0A6">Privacy Policy</a> &middot; <a href="/" style="color:#A9B0A6">GridDownData</a> &middot; Site built by <a href="https://gilldigitalsolutions.com" style="color:#A9B0A6">Gill Digital Solutions</a></footer>
 </body>
 </html>
 """
