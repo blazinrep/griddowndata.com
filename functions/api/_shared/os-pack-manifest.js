@@ -1,6 +1,6 @@
 // Manifest of every file in the OS Pack bundle. Each entry becomes one
 // presigned download link on the thank-you page and in the confirmation
-// email — splitting the ~95GB bundle into separate files (instead of one
+// email — splitting the ~59GB map-free bundle into separate files (instead of one
 // giant zip) means a dropped connection only costs the customer one
 // re-download, not the whole thing over again.
 //
@@ -12,6 +12,12 @@
 // before uploading (see the rclone/zip instructions given alongside this
 // file) — everything else uploads as-is, 1:1 with its filename on the drive.
 //
+// Phase 3 candidate (Dec 13 2026): map-free national edition. Offline-Maps-USA.zip
+// and bundled Kiwix macOS installer REMOVED from sale manifest (objects preserved
+// in R2, not deleted). Buyers install Kiwix reader free from official sources;
+// offline maps are not included — see dashboard map-acquisition instructions.
+// Dashboard sizeHint assumes rebuilt zip with Blueprint Ed 1.1 (~2.0 MB);
+// verify against final rebuilt zip before activation.
 // TODO (Chad): confirm the `key` values below match where you actually
 // upload each object in the R2 bucket (R2_BUCKET_NAME). `key` is the exact
 // object path in the bucket; `filename` is what the browser saves it as;
@@ -21,7 +27,7 @@ export const OS_PACK_FILES = [
     key: 'os-pack/GridDownData-Core-Dashboard.zip',
     filename: 'GridDownData-Core-Dashboard.zip',
     label: 'Emergency OS Dashboard, guides, checklists & vault app',
-    sizeHint: '~3.4 MB',
+    sizeHint: '~2.0 MB',
   },
   {
     key: 'os-pack/wikipedia_en_medicine_maxi_2026-04.zim',
@@ -46,17 +52,5 @@ export const OS_PACK_FILES = [
     filename: 'wikipedia_en_all_nopic_2026-06.zim',
     label: 'Full Wikipedia, text only (ZIM, largest single file)',
     sizeHint: '49.1 GB',
-  },
-  {
-    key: 'os-pack/kiwix-macos_3.15.1.dmg',
-    filename: 'kiwix-macos_3.15.1.dmg',
-    label: 'Kiwix reader — macOS installer (open the ZIM files above)',
-    sizeHint: '6.2 MB',
-  },
-  {
-    key: 'os-pack/Offline-Maps-USA.zip',
-    filename: 'Offline-Maps-USA.zip',
-    label: 'Offline USA maps — 85 regional OsmAnd map files',
-    sizeHint: '33 GB',
   },
 ];
