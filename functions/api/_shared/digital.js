@@ -9,7 +9,7 @@ export const DIGITAL_PRODUCTS = {
   },
 };
 
-// Base64-encode an ArrayBuffer for SendGrid attachments, chunked so a large
+// Base64-encode an ArrayBuffer for email attachments, chunked so a large
 // file does not overflow the call stack when spread into String.fromCharCode.
 export function arrayBufferToBase64(buffer) {
   const bytes = new Uint8Array(buffer);

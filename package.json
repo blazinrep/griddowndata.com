@@ -6,7 +6,8 @@
   "description": "GridDownData e-commerce storefront for the Grid-Down Survival Data Kit.",
   "scripts": {
     "pages:dev": "wrangler pages dev --compatibility-date=2024-12-18",
-    "pages:deploy": "wrangler pages deploy"
+    "pages:deploy": "wrangler pages deploy",
+    "test": "node test/test-resend.mjs"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",
